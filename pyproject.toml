@@ -7,4 +7,4 @@ extend-exclude = ["notebooks/01_data_audit.ipynb"]
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
-"notebooks/*.ipynb" = ["F821", "E402"]
+"notebooks/*.ipynb" = ["F821", "E402", "E501"]
