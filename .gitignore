@@ -6,3 +6,7 @@ mlruns/
 *.pyc
 .env
 .DS_Store
+
+# MLflow local SQLite
+mlflow.db
+mlflow.db.bak
