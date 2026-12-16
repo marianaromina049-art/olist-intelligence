@@ -1,3 +1,5 @@
+[![CI](https://github.com/marianaromina049-art/olist-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/marianaromina049-art/olist-intelligence/actions/workflows/ci.yml)
+
 # Olist Intelligence — Predicción de retrasos en entregas (`late`)
 
 Proyecto end-to-end de ciencia de datos e ingeniería de machine learning sobre el dataset de e-commerce brasileño **Olist**, enfocado en anticipar pedidos con entrega tardía (`late`) y dar trazabilidad reproducible a los experimentos con **MLflow**.
