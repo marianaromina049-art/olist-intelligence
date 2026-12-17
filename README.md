@@ -1,110 +1,44 @@
-[![CI](https://github.com/marianaromina049-art/olist-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/marianaromina049-art/olist-intelligence/actions/workflows/ci.yml)
+# Olist Intelligence — Predicción de retrasos, clientes y demanda [![CI](https://github.com/marianaromina049-art/olist-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/marianaromina049-art/olist-intelligence/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/python-3.11-blue.svg) ![FastAPI](https://img.shields.io/badge/FastAPI-1.0.0-009688.svg) ![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B.svg)
 
-# Olist Intelligence — Predicción de retrasos en entregas (`late`)
-
-Proyecto end-to-end de ciencia de datos e ingeniería de machine learning sobre el dataset de e-commerce brasileño **Olist**, enfocado en anticipar pedidos con entrega tardía (`late`) y dar trazabilidad reproducible a los experimentos con **MLflow**.
+> Sistema end-to-end de ciencia de datos e ingeniería de ML sobre el e-commerce brasileño **Olist** que anticipa pedidos con entrega tardía al momento de la compra (`ROC-AUC = 0.7447`, `PR-AUC = 0.1106`, lift `2.09x` vs. prevalencia base) y traduce las predicciones en decisiones operativas con simulación económica, API en Docker y dashboard interactivo.
 
 ---
 
-## Evolución del proyecto (Semanas 1 a 7)
+## Resultados clave
 
-### Semana 1 — Configuración del entorno y estructura del repositorio
-- Creación del entorno virtual en WSL (`.venv`), gestión de dependencias (`requirements.txt`, `pyproject.toml`), automatización con `Makefile` y control de versiones en Git.
-- Organización modular del proyecto (`src/olist/`, `data/`, `models/`, `reports/`) y configuración de `ruff` / `pre-commit` para mantener calidad y formato de código.
-
-### Semana 2 — Exploración de datos (EDA) e integración relacional
-- Análisis exploratorio de las tablas transaccionales de Olist (órdenes, ítems, clientes, vendedores, productos y geolocalización).
-- Identificación de patrones de tiempos de entrega, estacionalidad de compras, distancias interestatales y definición de la variable objetivo binaria `late` (entrega posterior a la fecha estimada).
-
-### Semana 3 — Ingeniería de características y dataset analítico (`late_dataset.parquet`)
-- Construcción del dataset procesado en `data/processed/late_dataset.parquet` evitando fuga de datos (*data leakage*), utilizando únicamente información disponible al momento de la compra.
-- Generación de variables base numéricas y categóricas: precios, flete (`freight_ratio`), dimensiones/peso (`weight_g`, `volume_cm3`), días prometidos (`promised_days`), distancia geográfica (`distance_km`, `same_state`), temporalidad (`purch_month`, `purch_dow`) e historial previo del vendedor (`seller_prev_late`, `seller_prev_orders`).
-
-### Semana 4 — Estrategia de validación temporal y métricas de negocio
-- Definición de una división cronológica estricta **80/20** (`order_purchase_timestamp`) para simular producción sin mezclar futuro con pasado (`prevalence` en prueba: `0.052918`).
-- Selección de métricas adecuadas para desbalanceo de clases: **PR-AUC** como métrica principal, acompañada de **ROC-AUC** y **Lift sobre la prevalencia base**.
+- **Modelo de retrasos (`late`):** `lgbm_v2_time_prom` alcanza **PR-AUC = 0.1106** y **ROC-AUC = 0.7447** (vs. `0.0939` y `0.6805` del baseline lineal), multiplicando por **2.09x** la tasa base de detección mediante validación cronológica estricta sin fuga de datos.
+- **Umbral óptimo bajo supuestos explícitos:** con `c_late = 15.0 USD`, `c_action = 2.0 USD` y `eff = 0.40`, el umbral de decisión óptimo es **0.38**, generando un beneficio neto estimado de **~4.15–5.18 USD por cada 10,000 pedidos** evaluados frente a no intervenir.
+- **NLP y voz del cliente:** **70.1%** de las reseñas negativas mencionan problemas de entrega/retraso; los 3 temas principales en NMF sobre reseñas negativas son **demora en entrega / plazo incumplido**, **producto defectuoso o distinto a lo anunciado** y **pedidos incompletos o sin respuesta de soporte**.
+- **Efecto estimado del retraso en satisfacción:** las entregas tardías caen de `4.29` a `2.57` estrellas (**-1.703 puntos** en OLS con errores robustos `HC3`, bootstrap **IC 95%: `[-1.766, -1.690]`**), documentado como asociación observacional no causal.
+- **Pronóstico semanal de ingresos:** sobre 86 semanas (`2017-01` a `2018-08`), **ETS con tendencia amortiguada** supera a LightGBM recursivo en backtesting (`MAE = 40,401` BRL, `sMAPE = 18.3%` vs. `21.4%`).
 
 ---
 
-### Semana 5 — Predicción de retrasos en entregas (`late`) y seguimiento con MLflow
+## Demo
 
-Se construyó y evaluó un flujo de predicción para anticipar pedidos con retraso (`late`) en Olist sobre una división cronológica **80/20** (`prevalence` en prueba: `0.0529`), comparando un modelo base lineal (`baseline_logreg_v1`) contra un modelo de gradient boosting (`lgbm_v1`) y registrando parámetros, métricas y modelos en **MLflow** (`sqlite:///mlflow.db`, experimento `late-delivery`).
+- **Dashboard interactivo (Streamlit):** `dashboard/app.py` con 3 vistas:
+  1. *Resumen ejecutivo:* KPIs principales (`19,294` pedidos evaluados, `5.3%` tasa real de retraso) y simulador interactivo de costo-beneficio que recalcula el umbral óptimo en tiempo real.
+  2. *Simulador de riesgo:* formulario por pedido con probabilidad estimada, nivel de riesgo y explicación automática de factores.
+  3. *Pronóstico:* serie histórica semanal + proyección a 4 semanas con banda de incertidumbre.
+- **API de inferencia (FastAPI + Swagger UI):** disponible en `http://127.0.0.1:8000/docs` con validación de esquema `Order` vía Pydantic (`GET /health`, `POST /predict`).
 
-#### Comparativa de modelos (split temporal 80/20)
-
-| Corrida | Modelo | ROC-AUC | PR-AUC | Lift vs. prevalencia |
-| :--- | :--- | :---: | :---: | :---: |
-| `baseline_logreg_v1` | `LogisticRegression` | `0.6805` | `0.0939` | `1.7737` |
-| `lgbm_v1` | LightGBM | `0.7153` | `0.0997` | `1.8838` |
-
-#### Detalle de corridas registradas en MLflow
-
-- **`lgbm_v1`:**
-  - **Métricas:** `roc_auc = 0.715321`, `pr_auc = 0.099688`, `prevalence = 0.052918`
-  - **Parámetros:** `n_estimators = 600`, `learning_rate = 0.03`, `num_leaves = 31`, `min_child_samples = 40`, `subsample = 0.8`, `subsample_freq = 1`, `colsample_bytree = 0.8`, `reg_lambda = 1.0`
-  - **Ejecución:** entrenado desde `src.olist.models.train_late` en `sqlite:///mlflow.db`
-- **`baseline_logreg_v1`:**
-  - **Métricas:** `roc_auc = 0.680498`, `pr_auc = 0.093863`, `prevalence = 0.052918`, `lift_vs_prevalence = 1.773743`
-  - **Parámetros:** `model_family = LogisticRegression`, `imputer_strategy = median`, `scaler = StandardScaler`, `max_iter = 1000`, `random_state = 42`, `n_features = 13`
-  - **Artefacto:** modelo registrado en MLflow (`model`)
-
-#### Hallazgos principales
-
-- **Mejor ordenamiento general:** `lgbm_v1` eleva el **ROC-AUC** de `0.6805` a `0.7153` (+`0.0348`), capturando relaciones no lineales y variables categóricas que el baseline lineal no modela directamente.
-- **Mayor ganancia en clase positiva:** el **PR-AUC** pasa de `0.0939` a `0.0997` y el *lift* frente a la prevalencia base (`0.0529`) sube de `1.7737x` a `1.8838x`.
-- **Trazabilidad reproducible:** ambos modelos quedan respaldados con sus métricas y parámetros en MLflow para auditar y comparar iteraciones.
+*(Agrega aquí el enlace público de Streamlit Community Cloud y 1 o 2 capturas en `reports/figures/`.)*
 
 ---
 
-### Semana 6 — Iteración 2 (`lgbm_v2_time_prom`) y estudio de ablation
+## Arquitectura
 
-Tras probar bloques incrementales de 3 features sobre el split temporal 80/20 (`prevalence` en prueba: `0.052918`), se seleccionaron las variables de calendario y holgura respecto a la distancia (`is_weekend_purch`, `purch_hour`, `promised_per_100km`) y se descartaron los bloques de carga unitaria y de historial adicional del vendedor por no aportar ganancia neta en PR-AUC (`ablation_late.py`, `train_late_iter2.py`).
-
-| Modelo / Iteración | Features totales | ROC-AUC | PR-AUC | Lift vs. prevalencia |
-| :--- | :---: | :---: | :---: | :---: |
-| `baseline_logreg_v1` | 13 num. | `0.680498` | `0.093863` | `1.7737` |
-| `lgbm_v1` (base) | 16 | `0.715321` | `0.099688` | `1.8838` |
-| `lgbm_v2_time_prom` (final iteración 2) | 19 | `0.744675` | `0.110582` | `2.0897` |
-
-- **Aporte final (`lgbm_v2_time_prom`):** con 19 features sube el **ROC-AUC** a `0.744675`, el **PR-AUC** a `0.110582` y el *lift* sobre la prevalencia base a `2.0897x`, guardando el pipeline en `models/late_model_iter2.joblib` y registrando la corrida en MLflow (`late-delivery`).
-
----
-
-### Semana 7 — Optimización con Optuna, Calibración, Análisis de Errores y Estabilidad
-
-- **Optimización de hiperparámetros (`tune_late_optuna.py` -> `lgbm_v2_optuna`):**
-  - Búsqueda con Optuna (`TPESampler`, 20 ensayos) usando `TimeSeriesSplit(n_splits=4)` dentro del conjunto de entrenamiento (`CV PR-AUC media = 0.198647 +/- 0.086477` entre pliegues) y evaluación única en prueba (`test PR-AUC = 0.097741`, `lift = 1.8470x`, `test ROC-AUC = 0.708043`).
-  - Modelo guardado en `models/late_model_v2_optuna.joblib` y registrado en MLflow (`late-delivery`).
-- **Calibración de probabilidades (`calibrate_late.py`):**
-  - Se evaluó la calibración por deciles en prueba y se generó la gráfica `reports/calibration_curve_week7.png`.
-  - La calibración isotónica ajustada en validación temporal interna redujo ligeramente Brier score (`0.050662` a `0.050226`) y LogLoss (`0.202694` a `0.202270`), pero bajó el PR-AUC en prueba (`0.097741` sin calibrar vs. `0.089702` calibrado), por lo que se conservan las probabilidades sin calibrar para priorizar el ranking.
-- **Análisis de errores (`error_analysis_week7.py` — 3 conclusiones):**
-  1. **Rutas cortas y alta densidad en `SP`:** los falsos negativos graves (`prob_late < 0.15` en pedidos tarde) tienen menor distancia promedio (`246.3 km` vs. `1306.3 km` en verdaderos positivos) y se concentran en `SP` (`638` de `843` FN), donde el modelo subestima el riesgo local y de última milla.
-  2. **Holgura aparente en `promised_per_100km`:** los falsos negativos muestran mayor razón de días prometidos por cada 100 km (`4.005` vs. `1.492` en verdaderos positivos), llevando al modelo a asumir bajo riesgo pese a posibles demoras de inventario o despacho inicial.
-  3. **Historial previo favorable del vendedor:** ocurren en vendedores con menor tasa histórica de retraso (`0.078` vs. `0.126` en verdaderos positivos) y alto volumen previo (`233.5` órdenes promedio), donde faltan señales operativas posteriores a la compra.
-- **Estabilidad y mejora real vs. ruido (`stability_week7.py`):**
-  - La variación entre pliegues de validación (`0.198647 +/- 0.086477`) y el desglose mensual en prueba (`2018-05` a `2018-08`) muestran que la prevalencia de retrasos crece de `0.0029` a `0.1039` y que el `lift` se sostiene en varios periodos y estados (como `SP` con `PR-AUC = 0.1979` o `SC` con `lift = 5.77x`), pero cae a `1.05x` (`ROC-AUC = 0.5585`) en `2018-08` ante cambios de régimen operativo.
-  - Esto confirma que la mejora sobre el *baseline* captura señales reales de ordenamiento cuando el contexto operativo es comparable y se degrada cuando ocurre un cambio brusco de distribución.
-
----
-
-### Reproducibilidad y MLflow UI
-
-```bash
-source .venv/bin/activate
-
-# Entrenamiento baseline y v1
-python -m src.olist.models.train_late
-
-# Iteración 2 y ablation
-python ablation_late.py
-python train_late_iter2.py
-
-# Semana 7: tuning, calibración, análisis de errores y estabilidad
-python tune_late_optuna.py
-python calibrate_late.py
-python error_analysis_week7.py
-python stability_week7.py
-
-# Interfaz de MLflow
-make mlflow
+```text
+Datos Crudos Olist (CSV)
+        │
+        ▼
+[1. Ingeniería de Features & Split Cronológico 80/20] ──► data/processed/late_dataset.parquet
+        │
+        ├──► [2. Entrenamiento, Ablation, Optuna & SHAP] ──► MLflow (sqlite:///mlflow.db)
+        │                                                 └──► models/late_model_v2_optuna.joblib
+        │
+        ├──► [3. NLP, RFM (k=4), Inferencia & Series ETS] ──► reports/ & dashboard/data/*.parquet
+        │
+        ├──► [4. Servicio REST (FastAPI + Docker)] ────────► POST /predict (umbral 0.38)
+        │
+        └──► [5. Dashboard Ejecutivo (Streamlit)] ─────────► dashboard/app.py + GitHub Actions CI
